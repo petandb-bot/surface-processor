@@ -1,26 +1,65 @@
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#191b1c" />
   <title>Surface Processor</title>
-  <script src="https://cdn.jsdelivr.net/npm/p5@1.9.4/lib/p5.min.js"></script>
-  <style>
-    html,body{margin:0;background:#111;color:#eee;font:12px system-ui,sans-serif}
-    canvas{display:block;margin:0 auto}
-    .panel{
-      position:fixed;left:12px;top:12px;width:260px;max-height:calc(100vh - 24px);
-      padding:12px;background:rgba(0,0,0,.78);border:1px solid #333;border-radius:10px;
-      z-index:10;overflow-y:auto;box-sizing:border-box
-    }
-    .row{margin-bottom:9px}
-    label{display:block;margin-bottom:3px}
-    input,select,button{width:100%;box-sizing:border-box}
-    .title{font-weight:700;margin-bottom:10px}
-    .value{float:right;opacity:.65}
-    .status{opacity:.7;font-size:11px;line-height:1.35;margin-top:6px}
-  </style>
-</head>
-<body>
-<script src="sketch.js"></script>
-</body>
+  <link rel="stylesheet" href="./style.css" />
+  <header>
+    <h1><i></i>Surface Processor</h1>
+    <button id="camera">Camera</button><button id="import">Import</button
+    ><button class="primary" id="save">Save</button>
+  </header>
+  <input
+    hidden
+    type="file"
+    accept="image/*"
+    capture="environment"
+    id="capture"
+  />
+  <input hidden type="file" accept="image/*" id="file" />
+  <main>
+    <section>
+      <div class="stage"><canvas></canvas><img hidden alt="Original" /></div>
+      <footer>
+        <span id="status" role="status">Starting…</span
+        ><button id="compare">Original</button>
+      </footer>
+    </section>
+    <aside>
+      <div class="top">
+        <label>Preset<select id="preset"></select></label>
+        <div class="pair">
+          <label>Material<select id="material"></select></label
+          ><label>Process<select id="process"></select></label>
+        </div>
+        <div class="tools">
+          <button id="random">Shuffle</button><button id="undo">Undo</button
+          ><button id="reset">Reset</button>
+        </div>
+      </div>
+      <nav></nav>
+      <div id="sliders"></div>
+    </aside>
+  </main>
+  <dialog>
+    <form method="dialog"><strong>Output</strong><button>Close</button></form>
+    <label>Resolution<select id="size"></select></label>
+    <label
+      >Format<select id="format">
+        <option value="png">PNG</option>
+        <option value="jpeg">JPEG · 95%</option>
+      </select></label
+    >
+    <div id="message" role="status"></div>
+    <button class="primary" id="prepare">Render image</button>
+    <div id="result" hidden>
+      <a id="download">Download</a
+      ><button class="primary" id="share">Share</button>
+    </div>
+  </dialog>
+  <script type="module" src="./app.js"></script>
 </html>

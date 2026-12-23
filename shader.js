@@ -1,8 +1,3 @@
-let cnv, sh, img, fileInput, presetSel, matSel, procSel, exportSel, statusDiv;
-let seedValue = Math.random() * 10000;
-let ui = {};
-const MAX_SIDE = 6000;
-
 const vert = `
 #ifdef GL_ES
 precision mediump float;
@@ -29,6 +24,7 @@ uniform sampler2D uTex;
 uniform vec2 uRes;
 uniform vec2 uImgRes;
 uniform float uSeed;
+uniform float uReaction;
 uniform float uDist;
 uniform float uCor;
 uniform float uMelt;
@@ -333,6 +329,20 @@ void main(){
   float bleach = smoothstep(0.60, 0.96, ridge2(wuv * 18.0 - uSeed * 0.04)) * uBleach;
   bleach = clamp(bleach + pChem * uProcAmt * emu * 0.45 + pBurn * burn * 0.18, 0.0, 1.0);
 
+  // 元写真の暗部に腐食を集め、境界では乳剤が剥がれる。ゼロなら旧版の計算を維持。
+  if(uReaction > 0.0){
+    vec2 d = 0.004 * min(uImgRes.x,uImgRes.y) / uImgRes;
+    float gx = lum(imgAt(uv+vec2(d.x,0.0))) - lum(imgAt(uv-vec2(d.x,0.0)));
+    float gy = lum(imgAt(uv+vec2(0.0,d.y))) - lum(imgAt(uv-vec2(0.0,d.y)));
+    float border = smoothstep(0.035,0.36,length(vec2(gx,gy)));
+    float shade = 1.0-smoothstep(0.08,0.73,lum(original));
+    float field = fbm2(uv*21.0 + uSeed*0.013);
+    float loss = smoothstep(0.47,0.92,field*0.60+shade*0.34+border*0.48);
+    cor = mix(cor,clamp(cor*(0.28+shade*1.9)+loss*uCor,0.0,1.0),uReaction);
+    del = mix(del,clamp(del*(0.25+loss)+loss*(0.42+uDelam*0.58),0.0,1.0),uReaction);
+    bleach = mix(bleach,clamp(bleach*(1.6-shade)+border*field*uBleach,0.0,1.0),uReaction);
+  }
+
   float glassAmt = max(pGlass * uProcAmt, pick(uMat, 2.0) * 0.55);
   if(glassAmt > 0.001){
     vec2 ca = vec2(0.0035 * (uGlassSplit + glassAmt * 0.75), -0.0025 * (uGlassSplit + glassAmt * 0.75));
@@ -384,314 +394,4 @@ void main(){
 }
 `;
 
-const presets = {
-  "Natural Photo Plate": [28,14,6,20,38,8,6,68,34,38,4,4,6,0,4,35,"Steel","Balanced"],
-  "Rusted Steel": [58,76,12,32,64,28,22,36,24,82,12,8,18,0,28,78,"Steel","Rust Bloom"],
-  "Brushed Aluminum": [22,12,4,82,52,14,6,46,32,72,2,8,34,0,0,82,"Aluminum","Brushed"],
-  "Broken Glass": [42,14,16,12,72,10,42,44,22,60,28,10,12,64,0,74,"Glass","Broken Glass"],
-  "Chemical Print": [34,42,12,24,48,20,14,54,30,56,22,48,12,0,32,76,"Oxidized","Chemical Bloom"],
-  "Solvent Melt": [38,28,72,18,54,16,10,38,22,54,18,24,8,18,10,86,"Oxidized","Solvent Melt"],
-  "Burnt Plate": [36,48,8,30,60,26,16,30,18,76,10,12,20,0,8,82,"Steel","Burnt Plate"],
-  "Emulsion Lift": [32,30,18,18,44,14,10,62,34,46,54,22,8,0,18,88,"Oxidized","Emulsion Lift"],
-  "Ceramic Glaze": [24,12,4,18,76,10,48,50,26,64,8,6,16,0,0,82,"Ceramic","Cracked Glaze"]
-};
-
-const materials = ["Steel", "Oxidized", "Glass", "Aluminum", "Ceramic"];
-const processes = ["Balanced", "Brushed", "Rust Bloom", "Chemical Bloom", "Solvent Melt", "Broken Glass", "Burnt Plate", "Emulsion Lift", "Cracked Glaze"];
-
-function setup(){
-  setAttributes("version", 1);
-  cnv = createCanvas(900, 600, WEBGL);
-  pixelDensity(1);
-  textureMode(NORMAL);
-  noStroke();
-  noLoop();
-  sh = createShader(vert, frag);
-  buildUI();
-  background(15);
-}
-
-function draw(){
-  background(15);
-  if(!img || !sh) return;
-  renderMain();
-}
-
-function setUniforms(shaderObj, w, h){
-  shaderObj.setUniform("uTex", img);
-  shaderObj.setUniform("uRes", [w, h]);
-  shaderObj.setUniform("uImgRes", [img.width, img.height]);
-  shaderObj.setUniform("uSeed", seedValue);
-  shaderObj.setUniform("uDist", val("distortion"));
-  shaderObj.setUniform("uCor", val("corrosion"));
-  shaderObj.setUniform("uMelt", val("melt"));
-  shaderObj.setUniform("uScr", val("scratches"));
-  shaderObj.setUniform("uEmb", val("emboss"));
-  shaderObj.setUniform("uGrain", val("grain"));
-  shaderObj.setUniform("uCrack", val("cracks"));
-  shaderObj.setUniform("uPreserve", val("preserve"));
-  shaderObj.setUniform("uDetail", val("detail"));
-  shaderObj.setUniform("uSurface", val("surface"));
-  shaderObj.setUniform("uDelam", val("delam"));
-  shaderObj.setUniform("uPatina", val("patina"));
-  shaderObj.setUniform("uBleach", val("bleach"));
-  shaderObj.setUniform("uEdgeWear", val("edgewear"));
-  shaderObj.setUniform("uGlassSplit", val("glasssplit"));
-  shaderObj.setUniform("uProcAmt", val("processamt"));
-  shaderObj.setUniform("uMat", matValue());
-  shaderObj.setUniform("uProc", procValue());
-}
-
-function renderMain(){
-  shader(sh);
-  setUniforms(sh, width, height);
-  fullQuadGlobal();
-  resetShader();
-}
-
-function fullQuadGlobal(){
-  beginShape(TRIANGLE_STRIP);
-  vertex(-1, -1, 0, 0, 1);
-  vertex( 1, -1, 0, 1, 1);
-  vertex(-1,  1, 0, 0, 0);
-  vertex( 1,  1, 0, 1, 0);
-  endShape();
-}
-
-function fullQuadPg(pg){
-  pg.beginShape(TRIANGLE_STRIP);
-  pg.vertex(-1, -1, 0, 0, 1);
-  pg.vertex( 1, -1, 0, 1, 1);
-  pg.vertex(-1,  1, 0, 0, 0);
-  pg.vertex( 1,  1, 0, 1, 0);
-  pg.endShape();
-}
-
-function buildUI(){
-  const panel = createDiv("").class("panel");
-  createDiv("Surface Processor").class("title").parent(panel);
-
-  const rf = createDiv("").class("row").parent(panel);
-  createElement("label", "Image").parent(rf);
-  fileInput = createFileInput(handleFile);
-  fileInput.parent(rf);
-
-  const rp = createDiv("").class("row").parent(panel);
-  createElement("label", "Preset").parent(rp);
-  presetSel = createSelect();
-  presetSel.parent(rp);
-  Object.keys(presets).forEach(k => presetSel.option(k));
-  presetSel.changed(() => applyPreset(presetSel.value()));
-
-  const rm = createDiv("").class("row").parent(panel);
-  createElement("label", "Material").parent(rm);
-  matSel = createSelect();
-  matSel.parent(rm);
-  materials.forEach(m => matSel.option(m));
-  matSel.changed(renderNow);
-
-  const rpr = createDiv("").class("row").parent(panel);
-  createElement("label", "Process").parent(rpr);
-  procSel = createSelect();
-  procSel.parent(rpr);
-  processes.forEach(p => procSel.option(p));
-  procSel.changed(renderNow);
-
-  const re = createDiv("").class("row").parent(panel);
-  createElement("label", "Export Scale").parent(re);
-  exportSel = createSelect();
-  exportSel.parent(re);
-  ["1x","1.5x","2x","3x","4x"].forEach(s => exportSel.option(s));
-  exportSel.selected("2x");
-
-  addSlider(panel, "processamt", "Process Amount", 0, 100, 60);
-  addSlider(panel, "preserve", "Photo Preserve", 0, 100, 42);
-  addSlider(panel, "detail", "Local Detail", 0, 100, 28);
-  addSlider(panel, "surface", "Surface Mix", 0, 100, 60);
-  addSlider(panel, "distortion", "Distortion", 0, 100, 42);
-  addSlider(panel, "corrosion", "Corrosion", 0, 100, 28);
-  addSlider(panel, "melt", "Melt", 0, 100, 18);
-  addSlider(panel, "scratches", "Scratches", 0, 100, 34);
-  addSlider(panel, "emboss", "Emboss", 0, 100, 58);
-  addSlider(panel, "grain", "Grain", 0, 100, 18);
-  addSlider(panel, "cracks", "Cracks", 0, 100, 16);
-  addSlider(panel, "delam", "Delamination", 0, 100, 12);
-  addSlider(panel, "patina", "Patina", 0, 100, 8);
-  addSlider(panel, "bleach", "Bleach", 0, 100, 10);
-  addSlider(panel, "edgewear", "Edge Wear", 0, 100, 18);
-  addSlider(panel, "glasssplit", "Glass Split", 0, 100, 0);
-
-  addButton(panel, "Render", renderNow);
-  addButton(panel, "Randomize", () => {
-    seedValue = random(100000);
-    renderNow();
-  });
-  addButton(panel, "Save Preview PNG", () => {
-    if(img) saveCanvas("surface_preview_" + Date.now(), "png");
-  });
-  addButton(panel, "Export High-Res PNG", exportHighRes);
-
-  statusDiv = createDiv("").class("status").parent(panel);
-  status("No image loaded");
-
-  applyPreset("Natural Photo Plate");
-}
-
-function addSlider(parent, key, label, min, max, start){
-  const r = createDiv("").class("row").parent(parent);
-  const lab = createElement("label", label);
-  lab.parent(r);
-  const span = createSpan(start);
-  span.class("value");
-  span.parent(lab);
-  ui[key] = createSlider(min, max, start, 1);
-  ui[key].parent(r);
-  ui[key].input(() => span.html(ui[key].value()));
-  ui[key].changed(renderNow);
-  ui[key + "_value"] = span;
-}
-
-function addButton(parent, label, fn){
-  const r = createDiv("").class("row").parent(parent);
-  const b = createButton(label);
-  b.parent(r);
-  b.mousePressed(fn);
-}
-
-function handleFile(file){
-  if(file.type !== "image") return;
-  loadImage(file.data, loaded => {
-    img = fitImageToGpu(loaded);
-    resizeCanvas(img.width, img.height);
-    pixelDensity(1);
-    textureMode(NORMAL);
-    sh = createShader(vert, frag);
-    status(img.width + " × " + img.height);
-    renderNow();
-  });
-}
-
-function fitImageToGpu(src){
-  const gl = drawingContext;
-  const gpuMax = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  const maxSide = min(MAX_SIDE, gpuMax);
-  const side = max(src.width, src.height);
-  if(side <= maxSide) return src;
-
-  const s = maxSide / side;
-  const w = floor(src.width * s);
-  const h = floor(src.height * s);
-  const pg = createGraphics(w, h);
-  pg.pixelDensity(1);
-  pg.image(src, 0, 0, w, h);
-  const out = pg.get();
-  pg.remove();
-  return out;
-}
-
-function applyPreset(name){
-  if(!ui.distortion || !matSel || !procSel) return;
-  const p = presets[name];
-
-  setv("distortion", p[0]);
-  setv("corrosion", p[1]);
-  setv("melt", p[2]);
-  setv("scratches", p[3]);
-  setv("emboss", p[4]);
-  setv("grain", p[5]);
-  setv("cracks", p[6]);
-  setv("preserve", p[7]);
-  setv("detail", p[8]);
-  setv("surface", p[9]);
-  setv("delam", p[10]);
-  setv("bleach", p[11]);
-  setv("edgewear", p[12]);
-  setv("glasssplit", p[13]);
-  setv("patina", p[14]);
-  setv("processamt", p[15]);
-  matSel.selected(p[16]);
-  procSel.selected(p[17]);
-
-  renderNow();
-}
-
-function setv(key, n){
-  ui[key].value(n);
-  ui[key + "_value"].html(n);
-}
-
-function renderNow(){
-  if(img) redraw();
-}
-
-function val(key){
-  return ui[key].value() / 100;
-}
-
-function matValue(){
-  const m = matSel.value();
-  if(m === "Steel") return 0.0;
-  if(m === "Oxidized") return 1.0;
-  if(m === "Glass") return 2.0;
-  if(m === "Aluminum") return 3.0;
-  return 4.0;
-}
-
-function procValue(){
-  const p = procSel.value();
-  if(p === "Balanced") return 0.0;
-  if(p === "Brushed") return 1.0;
-  if(p === "Rust Bloom") return 2.0;
-  if(p === "Chemical Bloom") return 3.0;
-  if(p === "Solvent Melt") return 4.0;
-  if(p === "Broken Glass") return 5.0;
-  if(p === "Burnt Plate") return 6.0;
-  if(p === "Emulsion Lift") return 7.0;
-  return 8.0;
-}
-
-function exportScale(){
-  return parseFloat(exportSel.value().replace("x",""));
-}
-
-function exportHighRes(){
-  if(!img) return;
-
-  const s = exportScale();
-  const gl = drawingContext;
-  const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  const maxRb = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
-  const limit = min(MAX_SIDE, maxTex, maxRb);
-
-  let ew = floor(width * s);
-  let eh = floor(height * s);
-  const side = max(ew, eh);
-
-  if(side > limit){
-    const k = limit / side;
-    ew = floor(ew * k);
-    eh = floor(eh * k);
-  }
-
-  status("Exporting " + ew + " × " + eh);
-
-  const pg = createGraphics(ew, eh, WEBGL);
-  pg.pixelDensity(1);
-  pg.textureMode(NORMAL);
-  pg.noStroke();
-
-  const exSh = pg.createShader(vert, frag);
-  pg.shader(exSh);
-  setUniforms(exSh, ew, eh);
-  fullQuadPg(pg);
-  pg.resetShader();
-
-  save(pg, "surface_export_" + ew + "x" + eh + "_" + Date.now() + ".png");
-
-  pg.remove();
-  status(img.width + " × " + img.height + " / exported " + ew + " × " + eh);
-}
-
-function status(txt){
-  if(statusDiv) statusDiv.html(txt);
-}
+export {vert, frag};

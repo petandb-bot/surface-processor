@@ -123,7 +123,9 @@ function remember() {
 function apply(name, seed = state?.seed ?? 318.75, keepCrop = false) {
   const crop = keepCrop
     ? { zoom: state.zoom, panX: state.panX, panY: state.panY }
-    : {};
+    : advanced
+      ? {}
+      : { zoom: 0, panX: 50, panY: 50 };
   const p = presets[name];
   state = {
     name,
@@ -135,6 +137,8 @@ function apply(name, seed = state?.seed ?? 318.75, keepCrop = false) {
     .slice(0, 16)
     .forEach((key, i) => (state[key] = p[i]));
   state.reaction = 0;
+  // 光跡の初期状態では細かな亀裂も消す。詳細画面で手動調整は可能。
+  if (name === "Long Exposure") state.cracks = 0;
   const { base = name, ...overrides } = studies[name] ?? {};
   Object.assign(
     state,

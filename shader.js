@@ -34,6 +34,7 @@ uniform float uScr;
 uniform float uEmb;
 uniform float uGrain;
 uniform float uCrack;
+uniform float uAutoStress;
 uniform float uMat;
 uniform float uProc;
 uniform float uProcAmt;
@@ -224,7 +225,7 @@ float cracks(vec2 uv){
   float stress = glassStress(uv);
   float glaze = glazeCrackle(uv);
 
-  float glassAmt = max(mGlass * 0.55, pGlass * uProcAmt);
+  float glassAmt = max(mGlass * 0.55 * uAutoStress, pGlass * uProcAmt);
   float cerAmt = max(mCer * 0.55, pCer * uProcAmt);
 
   return clamp(base * uCrack + stress * glassAmt * 0.8 + glaze * cerAmt * 0.55, 0.0, 1.0);

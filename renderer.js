@@ -72,6 +72,8 @@ export function createRenderer(canvas) {
     gl.viewport(0, 0, w, h);
     gl.uniform2f(loc("uRes"), w, h);
     gl.uniform1f(loc("uSeed"), state.seed);
+    // ガラスの色収差と反射を残し、光跡だけ自動の放射状亀裂を無効化する。
+    gl.uniform1f(loc("uAutoStress"), state.name === "Long Exposure" ? 0 : 1);
     gl.uniform1f(loc("uMat"), state.material);
     gl.uniform1f(loc("uProc"), state.process);
     for (const [key, [, name]] of Object.entries(controls))

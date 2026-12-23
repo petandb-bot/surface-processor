@@ -1,11 +1,19 @@
 import { createRenderer } from "./renderer.js";
-import { presets, materials, processes, controls } from "./settings.js";
+import {
+  neutralFrame,
+  frames,
+  presets,
+  materials,
+  processes,
+  controls,
+} from "./settings.js";
 import { demo } from "./demo.js";
 const $ = (id) => document.getElementById(id);
 const canvas = document.querySelector("canvas"),
   original = document.querySelector("img"),
   dialog = document.querySelector("dialog");
 const groups = {
+  Frame: ["zoom", "slip", "drag", "flare", "grit", "panX", "panY"],
   Main: ["reaction", "processamt", "preserve", "surface", "detail"],
   Damage: ["corrosion", "cracks", "scratches", "edgewear"],
   Chemistry: ["delam", "patina", "bleach", "melt"],
@@ -15,7 +23,7 @@ const history = [];
 let gpu,
   source,
   state,
-  group = "Main",
+  group = "Frame",
   frame,
   loading = 0,
   busy = false,
@@ -63,6 +71,8 @@ function apply(name, seed = state?.seed ?? 318.75) {
     .slice(0, 16)
     .forEach((key, i) => (state[key] = p[i]));
   state.reaction = 0;
+  Object.assign(state, neutralFrame, frames[name]);
+  group = frames[name] ? "Frame" : "Main";
   sync();
 }
 function sync() {
@@ -72,6 +82,11 @@ function sync() {
   $("undo").disabled = !history.length;
   renderControls();
   preview();
+}
+function display(key) {
+  return key === "zoom"
+    ? (1 + state.zoom * 0.11).toFixed(2) + "×"
+    : Math.round(state[key]);
 }
 function renderControls() {
   for (const b of document.querySelectorAll("nav button"))
@@ -84,14 +99,15 @@ function renderControls() {
       label.textContent = controls[key][0];
       label.append(out, input);
       input.type = "range";
-      input.value = out.value = state[key];
+      input.value = state[key];
+      out.value = display(key);
       input.id = key;
       let changing = false;
       input.oninput = () => {
         if (!changing) remember();
         changing = true;
         state[key] = +input.value;
-        out.value = input.value;
+        out.value = display(key);
         preview(true);
       };
       input.onchange = () => {
@@ -122,7 +138,32 @@ for (const id of ["material", "process"])
     state[id] = $(id).selectedIndex;
     preview();
   };
+// 構図と素材は固定。主になる崩れを一つ選び、他の効果を抑えて濁りを避ける。
 $("random").onclick = () => {
+  remember();
+  const roll = (a, b) => Math.floor(a + Math.random() * (1 + b - a));
+  const lead = ["drag", "slip", "grit", "flare"][roll(0, 3)];
+  Object.assign(state, {
+    seed: Math.random() * 10000,
+    drag: roll(12, 54),
+    slip: roll(9, 60),
+    flare: roll(19, 69),
+    grit: roll(6, 55),
+    distortion: roll(9, 53),
+    melt: roll(0, 24),
+    grain: roll(8, 54),
+    preserve: roll(5, 34),
+    detail: roll(4, 42),
+    reaction: roll(0, 74),
+    surface: roll(12, 68),
+    emboss: roll(6, 54),
+    processamt: roll(36, 96),
+    glasssplit: roll(0, 56),
+    [lead]: roll(73, 100),
+  });
+  sync();
+};
+$("seed").onclick = () => {
   remember();
   state.seed = Math.random() * 10000;
   preview();
@@ -143,6 +184,51 @@ function compare(on) {
   $("compare").setAttribute("aria-pressed", on);
 }
 $("compare").onclick = () => compare(original.hidden);
+// 実際に表示された写真の幅と高さから、余白を除いて移動量を求める。
+let pan = null;
+canvas.onpointerdown = (e) => {
+  if (!source || !state.zoom || !e.isPrimary || e.button !== 0 || busy) return;
+  const scale = Math.min(
+    canvas.clientWidth / source.width,
+    canvas.clientHeight / source.height,
+  );
+  const factor = 100 / (scale * state.zoom * 0.11);
+  pan = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    a: state.panX,
+    b: state.panY,
+    dx: factor / source.width,
+    dy: factor / source.height,
+  };
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove = (e) => {
+  if (!pan || pan.id !== e.pointerId) return;
+  const dx = e.clientX - pan.x,
+    dy = e.clientY - pan.y;
+  if (!pan.moved) {
+    if (Math.hypot(dx, dy) < 2) return;
+    remember();
+    pan.moved = true;
+  }
+  const clamp = (x) => Math.max(0, Math.min(100, x));
+  state.panX = clamp(pan.a - dx * pan.dx);
+  state.panY = clamp(pan.b - dy * pan.dy);
+  for (const key of ["panX", "panY"])
+    if ($(key)) {
+      $(key).value = state[key];
+      $(key).previousElementSibling.value = Math.round(state[key]);
+    }
+  preview(true);
+};
+canvas.onlostpointercapture = (e) => {
+  if (pan?.id === e.pointerId) {
+    pan = null;
+    preview();
+  }
+};
 function install(image, url, demoMode) {
   gpu.upload(image);
   if (original.src.startsWith("blob:")) URL.revokeObjectURL(original.src);

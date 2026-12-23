@@ -25,6 +25,7 @@ uniform vec2 uRes;
 uniform vec2 uImgRes;
 uniform float uSeed;
 uniform float uReaction;
+uniform float uZoom,uPanX,uPanY,uSlip,uDrag,uFlare,uGrit;
 uniform float uDist;
 uniform float uCor;
 uniform float uMelt;
@@ -297,9 +298,53 @@ vec3 materialize(vec3 col, vec2 uv, float cor, float pit, float brush, float gla
   return col;
 }
 
+// 画像を読む位置をずらす。段差の境界は元写真の明暗と低周波のうねりで乱す。
+vec2 slipImage(vec2 uv){
+  vec2 ratio=min(uImgRes.x,uImgRes.y)/uImgRes;
+  float light=lum(imgAt(uv));
+  vec2 field=uv/ratio + uSeed*.001;
+  float wave=n2(field*6.0);
+  vec2 cell=floor(field*vec2(16.,31.)+vec2(wave,light)*.22);
+  float offset=h21(cell)-.5;
+  float band=h21(vec2(floor(field.y*19.+wave*.2),3.))-.5;
+  float gate=smoothstep(.29,.83,h21(cell+12.)*.62+wave*.38);
+  return uv+ratio*vec2(offset*gate+.42*band, .28*gate*(h21(cell-8.)-.5))*uSlip*.094;
+}
+
+// 写真の明るい断片を露光の軌跡として重ね、暗部には色の粒を残す。
+vec3 expose(vec2 p, vec3 base){
+  vec2 ratio=min(uImgRes.x,uImgRes.y)/uImgRes;
+  vec2 field=p/ratio+uSeed*.001;
+  float phase=n2(field*8.);
+  vec2 dir=normalize(vec2(1.,(h21(vec2(uSeed,2.))-.5)*.85+(phase-.5)*.3));
+  vec2 stepUV=dir*ratio*(.006+.105*uDrag*uDrag)*(.45+phase);
+  vec3 trail=vec3(0.),hot=vec3(0.);
+  float jitter=h21(floor(field*750.))-.5;
+  for(int i=0;i<13;i++){
+    float t=(float(i)+jitter*.8)/12.-.33;
+    vec3 sampleColor=imgAt(p+t*stepUV);
+    trail+=sampleColor;
+    hot+=sampleColor*smoothstep(.46,.94,lum(sampleColor));
+  }
+  trail/=13.;
+  hot/=13.;
+  vec3 c=mix(base,trail,min(1.,uDrag*1.18));
+  vec2 halo=ratio*(.002+.017*uFlare);
+  vec3 around=(imgAt(p+halo)+imgAt(p-halo)+imgAt(p+halo*vec2(1.,-1.))+imgAt(p-halo*vec2(1.,-1.)))*.25;
+  c+=uFlare*(hot*.89+around*pow(lum(around),3.)*.61);
+  float edge=length(trail-around);
+  float dust=n2(field*410.)-.5;
+  float tooth=n2(field*133.)-.5;
+  float grain=(dust*.44+tooth*.23+jitter*.15)*(.28+edge+abs(lum(base)-.5));
+  c+=uGrit*(grain+(base-around)*(.24+phase)*.5);
+  return c;
+}
+
 void main(){
   vec2 uv = vUv;
+  if(uZoom>0.)uv=mix(vec2(uPanX,uPanY),uv,1./(1.+11.*uZoom));
   vec2 wuv = warp(uv);
+  if(uSlip>0.) wuv=slipImage(wuv);
   vec2 px = 1.0 / uRes;
 
   float pChem = pick(uProc, 3.0);
@@ -350,6 +395,7 @@ void main(){
     col.b = imgAt(wuv - ca).b;
   }
 
+  if(uDrag+uFlare+uGrit>0.) col=expose(wuv,col);
   float h = lum(imgAt(wuv)) + ridge2(wuv * 14.0 + uSeed) * uDist * 0.45 + cor * 0.35 + del * 0.25 + glaze * 0.20;
   float hx = lum(imgAt(wuv + vec2(px.x, 0.0))) + ridge2((wuv + vec2(px.x, 0.0)) * 14.0 + uSeed) * uDist * 0.45;
   float hy = lum(imgAt(wuv + vec2(0.0, px.y))) + ridge2((wuv + vec2(0.0, px.y)) * 14.0 + uSeed) * uDist * 0.45;

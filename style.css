@@ -265,3 +265,28 @@ a {
     margin: 5px;
   }
 }
+canvas {
+  touch-action: none;
+  cursor: grab;
+}
+canvas:active {
+  cursor: grabbing;
+}
+footer #status {
+  margin-right: auto;
+  min-width: 0;
+}
+.tools #random {
+  flex: 1.35;
+  color: var(--accent);
+}
+@media (max-width: 380px) {
+  nav button {
+    font-size: 11px;
+    padding: 0 2px;
+  }
+  footer {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+}

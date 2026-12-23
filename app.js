@@ -30,6 +30,39 @@ const groups = {
   ],
   Optics: ["emboss", "distortion", "grain", "glasssplit"],
 };
+// 通常画面で見せる調整と乱数の幅を同じ定義で管理。先頭は各モードの主効果。
+const modes = {
+  "Lost Frame": [
+    "Fragment",
+    { slip: [42, 95], distortion: [21, 64], drag: [18, 67], flare: [25, 77] },
+  ],
+  "Long Exposure": [
+    "Light trails",
+    { drag: [76, 100], flare: [50, 94], spill: [12, 61], grain: [7, 36] },
+  ],
+  "Last Detail": [
+    "Resolution loss",
+    { loss: [72, 100], grit: [12, 54], trace: [23, 80], slip: [6, 42] },
+  ],
+  "Distant Colour": [
+    "Colour fields",
+    { fields: [82, 100], trace: [5, 72], distortion: [6, 43], grain: [5, 41] },
+  ],
+  "Missing Lines": [
+    "Dropout",
+    { dropout: [73, 100], loss: [13, 63], slip: [7, 51], trace: [8, 61] },
+  ],
+  "Rusted Steel": [
+    "Corrosion",
+    {
+      corrosion: [61, 100],
+      emboss: [33, 84],
+      patina: [12, 72],
+      reaction: [14, 84],
+    },
+  ],
+};
+let advanced = false;
 const history = [];
 let gpu,
   source,
@@ -45,7 +78,24 @@ const report = () =>
 function options(id, items) {
   $(id).replaceChildren(...items.map((item) => new Option(item, item)));
 }
-options("preset", Object.keys(presets));
+function refreshModes() {
+  const names = advanced ? Object.keys(presets) : Object.keys(modes);
+  if (!names.includes(state.name)) names.unshift(state.name);
+  $("preset").replaceChildren(
+    ...names.map(
+      (name) =>
+        new Option(
+          advanced
+            ? name
+            : modes[name]
+              ? name + " · " + modes[name][0]
+              : name + " · Custom",
+          name,
+        ),
+    ),
+  );
+  $("preset").value = state.name;
+}
 options("material", materials);
 options("process", processes);
 
@@ -70,7 +120,10 @@ function remember() {
   history.push({ ...state });
   $("undo").disabled = false;
 }
-function apply(name, seed = state?.seed ?? 318.75) {
+function apply(name, seed = state?.seed ?? 318.75, keepCrop = false) {
+  const crop = keepCrop
+    ? { zoom: state.zoom, panX: state.panX, panY: state.panY }
+    : {};
   const p = presets[name];
   state = {
     name,
@@ -83,12 +136,19 @@ function apply(name, seed = state?.seed ?? 318.75) {
     .forEach((key, i) => (state[key] = p[i]));
   state.reaction = 0;
   const { base = name, ...overrides } = studies[name] ?? {};
-  Object.assign(state, neutralFrame, cleanSignal, frames[base], overrides);
+  Object.assign(
+    state,
+    neutralFrame,
+    cleanSignal,
+    frames[base],
+    overrides,
+    crop,
+  );
   group = studies[name] ? "Signal" : frames[name] ? "Frame" : "Mix";
   sync();
 }
 function sync() {
-  $("preset").value = state.name;
+  refreshModes();
   $("material").selectedIndex = state.material;
   $("process").selectedIndex = state.process;
   $("undo").disabled = !history.length;
@@ -104,7 +164,10 @@ function renderControls() {
   for (const b of document.querySelectorAll("nav button"))
     b.setAttribute("aria-pressed", b.textContent === group);
   $("sliders").replaceChildren(
-    ...groups[group].map((key) => {
+    ...(advanced
+      ? groups[group]
+      : ["zoom", ...Object.keys(ranges()), "preserve"]
+    ).map((key) => {
       const label = document.createElement("label"),
         input = document.createElement("input"),
         out = document.createElement("output");
@@ -142,7 +205,7 @@ for (const name of Object.keys(groups)) {
 }
 $("preset").onchange = () => {
   remember();
-  apply($("preset").value);
+  apply($("preset").value, state.seed, !advanced);
 };
 for (const id of ["material", "process"])
   $(id).onchange = () => {
@@ -150,50 +213,31 @@ for (const id of ["material", "process"])
     state[id] = $(id).selectedIndex;
     preview();
   };
-// 構図と素材は固定。主になる崩れを一つ選び、他の効果を抑えて濁りを避ける。
+// 詳細設定を閉じても加工中の値を保持する。
+function ranges() {
+  return (
+    modes[state.name]?.[1] ?? {
+      distortion: [12, 56],
+      grain: [4, 36],
+      emboss: [9, 66],
+      reaction: [5, 69],
+    }
+  );
+}
+$("advanced").onclick = () => {
+  advanced = !advanced;
+  document.querySelector("aside").classList.toggle("advanced", advanced);
+  $("advanced").textContent = advanced ? "Simple" : "Advanced";
+  $("advanced").setAttribute("aria-expanded", advanced);
+  refreshModes();
+  renderControls();
+};
 $("random").onclick = () => {
   remember();
-  const roll = (a, b) => Math.floor(a + Math.random() * (1 + b - a));
-  const choices = [
-    "drag",
-    "slip",
-    "grit",
-    "flare",
-    "loss",
-    "spill",
-    "fields",
-    "dropout",
-    "trace",
-  ];
-  const lead = choices[roll(0, choices.length - 1)];
-  Object.assign(state, {
-    seed: Math.random() * 10000,
-    drag: roll(12, 54),
-    slip: roll(9, 60),
-    flare: roll(19, 69),
-    grit: roll(6, 55),
-    distortion: roll(9, 53),
-    melt: roll(0, 24),
-    grain: roll(8, 54),
-    preserve: roll(5, 34),
-    detail: roll(4, 42),
-    reaction: roll(0, 74),
-    surface: roll(12, 68),
-    emboss: roll(6, 54),
-    processamt: roll(36, 96),
-    glasssplit: roll(0, 56),
-    ...cleanSignal,
-    ...(lead in cleanSignal || group === "Signal"
-      ? {
-          loss: roll(0, 42),
-          spill: roll(0, 33),
-          fields: roll(8, 49),
-          dropout: roll(0, 29),
-          trace: roll(9, 48),
-        }
-      : {}),
-    [lead]: roll(73, 100),
-  });
+  state.seed = Math.random() * 10000;
+  for (const [key, [min, max]] of Object.entries(ranges())) {
+    state[key] = min + Math.floor(Math.random() * (max - min + 1));
+  }
   sync();
 };
 $("seed").onclick = () => {

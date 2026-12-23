@@ -290,3 +290,28 @@ footer #status {
     padding-inline: 5px;
   }
 }
+.mode {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.mode #preset {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+#advanced {
+  padding-inline: 10px;
+}
+aside:not(.advanced) :is(.pair, nav) {
+  display: none;
+}
+aside:not(.advanced) .top {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+aside:not(.advanced) #sliders {
+  padding-top: 14px;
+}

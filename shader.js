@@ -25,6 +25,7 @@ uniform vec2 uRes;
 uniform vec2 uImgRes;
 uniform float uSeed;
 uniform float uReaction;
+uniform float uLoss,uFields,uSpill,uDropout,uTrace;
 uniform float uZoom,uPanX,uPanY,uSlip,uDrag,uFlare,uGrit;
 uniform float uDist;
 uniform float uCor;
@@ -340,6 +341,79 @@ vec3 expose(vec2 p, vec3 base){
   return c;
 }
 
+// 拡大後の短辺を基準にして、保存時も欠損位置と色面の大きさを維持する。
+vec3 decay(vec3 colour, vec2 p, vec2 uv, vec3 original){
+  vec2 scale=min(uImgRes.x,uImgRes.y)/uImgRes/(1.+11.*uZoom);
+  vec2 q=vUv*uImgRes/min(uImgRes.x,uImgRes.y);
+  vec2 seed=vec2(uSeed*.013,uSeed*.027);
+  float paper=n2(q*6.+seed);
+  float l=lum(imgAt(p));
+
+  // 元画像の階調に沿って、局所的にサンプル間隔が飛ぶ。
+  if(uLoss>0.){
+    float region=n2(q*12.+seed)*.47+paper*.33+.2*(1.-l);
+    float failure=smoothstep(.73,.94,region+.6*uLoss);
+    float stepSize=exp2(floor(1.+5.*uLoss+region*1.7))/1650.;
+    vec2 pitch=stepSize*vec2(1.3,.79);
+    vec2 cell=floor(q/pitch);
+    vec2 delta=((cell+.5)*pitch-q)*scale;
+    vec3 coarse=imgAt(p+delta);
+    colour=mix(colour,coarse,failure*(.57+.38*uLoss));
+  }
+
+  // 読み飛ばした帯を別の行の色で埋める。帯ごとに複製元を変える。
+  if(uDropout>0.){
+    float row=floor(q.y*41.+seed.x);
+    float noise=h21(vec2(row,seed.y));
+    float gate=smoothstep(.88,1.,noise+.47*uDropout+.12*paper);
+    float phase=h21(vec2(row,seed.x+1.));
+    vec2 offset=vec2((phase-.5)*.54,(noise-.76)*.42);
+    offset.y+=(row+.5-seed.x)/41.-q.y;
+    vec2 donor=p+offset*scale;
+    vec3 echo=mix(imgAt(donor),imgAt(donor+vec2(.023*scale.x,0.)),phase*.6);
+    colour=mix(colour,echo,gate*uDropout*.95);
+  }
+
+  if(uFields+uSpill>0.){
+    // 同じ近傍を色の統合と光の侵食に使い、明部の色相を保つ。
+    vec3 mass=imgAt(p), light=vec3(0.);
+    float weight=1., power=0.;
+    vec2 direction=vec2(.82,.57236);
+    for(int i=0;i<20;i++){
+      float r=(float(i)+.5)/20.;
+      direction=mat2(-.73737,.67549,-.67549,-.73737)*direction;
+      vec2 delta=scale*direction*r;
+      vec3 tap=imgAt(p+delta*(.018+.16*uFields));
+      float w=1./(1.+length(tap-imgAt(p))*(9.-7.*uFields));
+      mass+=tap*w;
+      weight+=w;
+      vec3 nearLight=imgAt(p+delta*(.018+.23*uSpill)*vec2(1.35,.79));
+      float energy=smoothstep(.77-.36*uSpill,.97,lum(nearLight))*(1.-r*.75);
+      power+=energy;
+      light+=energy*nearLight;
+    }
+    mass/=weight;
+    float levels=4.+30.*(1.-uFields)*(1.-uFields);
+    float y=lum(mass);
+    float band=floor(y*levels+.5+.13*(paper-.5))/levels;
+    mass+=(band-y)*.68;
+    colour=mix(colour,mass,uFields*.94);
+    float fog=1.-exp(-power*uSpill*uSpill*.44);
+    colour=mix(colour,light/max(.001,power)*1.18,fog);
+  }
+  if(uTrace>0.){
+    // 輪郭の一部だけ元の座標に戻し、周辺の情報を薄くする。
+    vec2 d=scale*.008;
+    vec3 local=(imgAt(uv+vec2(d.x,0.))+imgAt(uv-vec2(d.x,0.))+
+                imgAt(uv+vec2(0.,d.y))+imgAt(uv-vec2(0.,d.y)))*.25;
+    vec3 detail=original-local;
+    float edge=smoothstep(.018,.19,length(detail)) * smoothstep(.19,.67,paper);
+    colour=mix(colour,original+detail*.65,uTrace*edge);
+    colour+=detail*paper*uTrace*.38;
+  }
+  return colour;
+}
+
 void main(){
   vec2 uv = vUv;
   if(uZoom>0.)uv=mix(vec2(uPanX,uPanY),uv,1./(1.+11.*uZoom));
@@ -436,6 +510,7 @@ void main(){
   float structure = clamp(uPreserve + pick(uProc, 0.0) * 0.04 - pBurn * 0.10 - pMelt * 0.08, 0.0, 0.85);
   col = mix(col, original, structure);
 
+  if(uLoss+uFields+uSpill+uDropout+uTrace>0.) col=decay(col,wuv,uv,original);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;

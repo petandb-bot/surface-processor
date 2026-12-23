@@ -1,6 +1,8 @@
 import { createRenderer } from "./renderer.js";
 import {
   neutralFrame,
+  studies,
+  cleanSignal,
   frames,
   presets,
   materials,
@@ -14,9 +16,18 @@ const canvas = document.querySelector("canvas"),
   dialog = document.querySelector("dialog");
 const groups = {
   Frame: ["zoom", "slip", "drag", "flare", "grit", "panX", "panY"],
-  Main: ["reaction", "processamt", "preserve", "surface", "detail"],
-  Damage: ["corrosion", "cracks", "scratches", "edgewear"],
-  Chemistry: ["delam", "patina", "bleach", "melt"],
+  Signal: Object.keys(cleanSignal),
+  Mix: ["reaction", "processamt", "preserve", "surface", "detail"],
+  Wear: [
+    "corrosion",
+    "cracks",
+    "scratches",
+    "edgewear",
+    "delam",
+    "patina",
+    "bleach",
+    "melt",
+  ],
   Optics: ["emboss", "distortion", "grain", "glasssplit"],
 };
 const history = [];
@@ -71,8 +82,9 @@ function apply(name, seed = state?.seed ?? 318.75) {
     .slice(0, 16)
     .forEach((key, i) => (state[key] = p[i]));
   state.reaction = 0;
-  Object.assign(state, neutralFrame, frames[name]);
-  group = frames[name] ? "Frame" : "Main";
+  const { base = name, ...overrides } = studies[name] ?? {};
+  Object.assign(state, neutralFrame, cleanSignal, frames[base], overrides);
+  group = studies[name] ? "Signal" : frames[name] ? "Frame" : "Mix";
   sync();
 }
 function sync() {
@@ -142,7 +154,18 @@ for (const id of ["material", "process"])
 $("random").onclick = () => {
   remember();
   const roll = (a, b) => Math.floor(a + Math.random() * (1 + b - a));
-  const lead = ["drag", "slip", "grit", "flare"][roll(0, 3)];
+  const choices = [
+    "drag",
+    "slip",
+    "grit",
+    "flare",
+    "loss",
+    "spill",
+    "fields",
+    "dropout",
+    "trace",
+  ];
+  const lead = choices[roll(0, choices.length - 1)];
   Object.assign(state, {
     seed: Math.random() * 10000,
     drag: roll(12, 54),
@@ -159,6 +182,16 @@ $("random").onclick = () => {
     emboss: roll(6, 54),
     processamt: roll(36, 96),
     glasssplit: roll(0, 56),
+    ...cleanSignal,
+    ...(lead in cleanSignal || group === "Signal"
+      ? {
+          loss: roll(0, 42),
+          spill: roll(0, 33),
+          fields: roll(8, 49),
+          dropout: roll(0, 29),
+          trace: roll(9, 48),
+        }
+      : {}),
     [lead]: roll(73, 100),
   });
   sync();
@@ -181,6 +214,7 @@ $("undo").onclick = () => {
 function compare(on) {
   original.hidden = !on;
   canvas.hidden = on;
+  $("compare").textContent = on ? "Back to Edit" : "Full Image";
   $("compare").setAttribute("aria-pressed", on);
 }
 $("compare").onclick = () => compare(original.hidden);

@@ -1,3 +1,4 @@
+import { setupViewer } from "./viewer.js";
 import { profiles, labels, develop, analyse, target, vary } from "./latent.js";
 import { createRenderer } from "./renderer.js";
 import {
@@ -351,6 +352,10 @@ function compare(on) {
 $("compare").onclick = () => compare(original.hidden);
 // 実際に表示された写真の幅と高さから、余白を除いて移動量を求める。
 let pan = null;
+const closeViewer = setupViewer(() => {
+  if (pan || busy || !gpu || !source) return null;
+  return original.hidden ? canvas : original;
+});
 canvas.onpointerdown = (e) => {
   if (!source || !e.isPrimary || e.button !== 0 || busy) return;
   const scale = Math.min(
@@ -411,6 +416,7 @@ canvas.onlostpointercapture = (e) => {
   }
 };
 function install(image, url) {
+  closeViewer();
   const stats = analyse(image);
   try {
     gpu.upload(image);
@@ -571,6 +577,7 @@ $("share").onclick = async () => {
 };
 canvas.addEventListener("webglcontextlost", (e) => {
   e.preventDefault();
+  closeViewer();
   gpu = null;
   loading++;
   cancelAnimationFrame(frame);

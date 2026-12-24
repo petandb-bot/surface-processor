@@ -51,6 +51,18 @@ def check(page):
     assert page.input_value('#zoom') == '37'
     assert page.input_value('#development') == '64'
     before = preview(page)
+    page.tap('#expand')
+    assert page.locator('#stage').bounding_box() == dict(x=0, y=0, width=375, height=812)
+    page.touchscreen.tap(180, 400)
+    page.touchscreen.tap(180, 400)
+    page.wait_for_selector('#viewer.magnified')
+    page.set_viewport_size(dict(width=812, height=375))
+    page.wait_for_selector('#viewer.magnified', state='detached')
+    assert page.locator('#stage').bounding_box()['width'] == 812
+    page.tap('#closePreview')
+    page.set_viewport_size(dict(width=375, height=812))
+    assert page.input_value('#zoom') == '37'
+    assert preview(page) == before
     page.tap('#random')
     page.tap('#undo')
     assert preview(page) == before
@@ -59,6 +71,10 @@ def check(page):
     assert preview(page) == before
     fixture(page, 6100, 500)
     page.tap('#compare')
+    assert page.locator('.stage canvas').last.is_visible()
+    page.tap('#expand')
+    page.keyboard.press('Escape')
+    assert not page.is_visible('#viewer')
     assert page.locator('.stage canvas').last.is_visible()
     page.tap('#compare')
     page.tap('#save')

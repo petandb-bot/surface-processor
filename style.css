@@ -361,3 +361,42 @@ canvas.sampling {
 [hidden] {
   display: none !important;
 }
+
+#expand, #closePreview {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  flex: none;
+}
+body.empty #expand { display: none }
+.stage.inspecting {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  margin: 0;
+  overflow: hidden;
+  background: #050505;
+}
+#viewer {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: zoom-in;
+}
+#viewer.magnified { cursor: grab }
+#closePreview {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  right: calc(env(safe-area-inset-right, 0px) + 10px);
+  font: 28px/1 Arial, sans-serif;
+  color: white;
+  background: #101112bb;
+  border: 1px solid #ffffff70;
+  border-radius: 50%;
+}
+#expand, #viewer { -webkit-tap-highlight-color: transparent; }

@@ -24,12 +24,22 @@
     <input hidden type="file" accept="image/*" id="file" />
     <main>
       <section>
-        <div class="stage"><canvas></canvas><img hidden alt="Original" /></div>
+        <div class="stage" id="stage">
+          <canvas></canvas><img hidden alt="Original" />
+          <div id="viewer" hidden role="dialog" aria-modal="true" aria-label="Image preview">
+            <button id="closePreview" aria-label="Close preview">×</button>
+          </div>
+        </div>
         <footer>
           <span id="status" role="status">Starting…</span
           ><button id="sample" aria-pressed="false">Sample</button
           ><button id="seed">Reseed</button
           ><button id="compare">Full Image</button>
+          <button id="expand" aria-label="Expand preview" aria-haspopup="dialog" title="Expand preview">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/>
+            </svg>
+          </button>
         </footer>
       </section>
       <aside inert>

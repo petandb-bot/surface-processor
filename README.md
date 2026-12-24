@@ -10,6 +10,8 @@ Open the GitHub Pages site or run `python3 -m http.server 8080` in this director
 
 Switch engines at any time. Both read from the same working photograph and share zoom and pan. Each engine retains its own settings and undo history for the current image. Drag when zoomed. **Full Image** shows the entire input.
 
+Use the four-corner button beside **Full Image** to inspect the current view against black. Rotate the phone, pinch or double-tap to magnify, and drag to inspect details. Close with **×** or Escape. Viewing magnification never affects the crop, history or exported pixels.
+
 ## LATENT
 
 Start in Density. **Development** at zero shows the source within the current crop. Increase it to change amplification and tonal response. At high values Density can partially reverse bright tones. Choose **Sample** and tap the preview to set a reference from the underlying image.

@@ -317,7 +317,47 @@ aside:not(.advanced) #sliders {
 }
 
 /* 写真を読み込むまでは入力操作と状態表示だけを残す。 */
-body.empty main {grid-template-columns: 1fr; grid-template-rows: 1fr}
-.empty aside, .empty .stage, .empty footer button, .empty #save {display:none}
-.empty footer {background:transparent;margin:auto;color:#aaa}
-.empty header {flex-wrap:wrap}
+body.empty main {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+.empty aside,
+.empty .stage,
+.empty footer button,
+.empty #save {
+  display: none;
+}
+.empty footer {
+  background: transparent;
+  margin: auto;
+  color: #aaa;
+}
+.empty header {
+  flex-wrap: wrap;
+}
+.engines {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 0;
+}
+.engines button {
+  flex: 1;
+  font: 600 12px monospace;
+  letter-spacing: 0.06em;
+  padding: 0 5px;
+}
+.engines button[aria-pressed="true"] {
+  background: #161918;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+canvas.sampling {
+  cursor: crosshair;
+}
+#sliders label:has(#development) {
+  color: var(--accent);
+  font-weight: bold;
+}
+[hidden] {
+  display: none !important;
+}

@@ -1,3 +1,4 @@
+import { profiles, labels, develop, analyse, target, vary } from "./latent.js";
 import { createRenderer } from "./renderer.js";
 import {
   neutralFrame,
@@ -62,7 +63,39 @@ const modes = {
   ],
 };
 let advanced = false;
-const history = [];
+let history = [],
+  analysis,
+  sampling = false;
+const sessions = new Map();
+function framing() {
+  return { zoom: state.zoom, panX: state.panX, panY: state.panY };
+}
+function switchEngine(latent) {
+  if (Boolean(state.latent) === latent) return;
+  const crop = framing();
+  sessions.set(!latent, { state, history });
+  const previous = sessions.get(latent);
+  history = previous?.history ?? [];
+  if (previous) state = { ...previous.state, ...crop };
+  else if (latent) state = { ...develop("Density", analysis), ...crop };
+  else return apply("Lost Frame", 318.75, true);
+  sync();
+}
+$("latent").onclick = () => switchEngine(true);
+$("deconstruct").onclick = () => switchEngine(false);
+function samplingMode(on) {
+  sampling = on;
+  $("sample").setAttribute("aria-pressed", on);
+  $("sample").textContent = on ? "Cancel" : "Sample";
+  canvas.classList.toggle("sampling", on);
+  if (on) note("Tap a point");
+  else report();
+}
+$("sample").onclick = () => {
+  compare(false);
+  samplingMode(!sampling);
+};
+
 let gpu,
   source,
   state,
@@ -77,6 +110,11 @@ function options(id, items) {
   $(id).replaceChildren(...items.map((item) => new Option(item, item)));
 }
 function refreshModes() {
+  if (state.latent) {
+    options("preset", Object.keys(profiles));
+    $("preset").value = state.name;
+    return;
+  }
   const names = advanced ? Object.keys(presets) : Object.keys(modes);
   if (!names.includes(state.name)) names.unshift(state.name);
   $("preset").replaceChildren(
@@ -150,9 +188,19 @@ function apply(name, seed = state?.seed ?? 318.75, keepCrop = false) {
   sync();
 }
 function sync() {
+  const active = !!state.latent;
+  if (sampling) samplingMode(false);
+  $("sample").hidden = !active;
+  $("seed").hidden = active;
+  $("advanced").hidden = active;
+  $("latent").setAttribute("aria-pressed", active);
+  $("deconstruct").setAttribute("aria-pressed", !active);
+  document
+    .querySelector("aside")
+    .classList.toggle("advanced", !active && advanced);
   refreshModes();
-  $("material").selectedIndex = state.material;
-  $("process").selectedIndex = state.process;
+  $("material").selectedIndex = state.material ?? 0;
+  $("process").selectedIndex = state.process ?? 0;
   $("undo").disabled = !history.length;
   renderControls();
   preview();
@@ -166,14 +214,18 @@ function renderControls() {
   for (const b of document.querySelectorAll("nav button"))
     b.setAttribute("aria-pressed", b.textContent === group);
   $("sliders").replaceChildren(
-    ...(advanced
-      ? groups[group]
-      : ["zoom", ...Object.keys(ranges()), "preserve"]
+    ...(state.latent
+      ? ["development", "p1", "p2", "p3", "p4", "zoom"]
+      : advanced
+        ? groups[group]
+        : ["zoom", ...Object.keys(ranges()), "preserve"]
     ).map((key) => {
       const label = document.createElement("label"),
         input = document.createElement("input"),
         out = document.createElement("output");
-      label.textContent = controls[key][0];
+      label.textContent = state.latent
+        ? (labels[key] ?? profiles[state.name][Number(key[1]) - 1])
+        : controls[key][0];
       label.append(out, input);
       input.type = "range";
       input.value = state[key];
@@ -207,6 +259,14 @@ for (const name of Object.keys(groups)) {
 }
 $("preset").onchange = () => {
   remember();
+  if (state.latent) {
+    state = {
+      ...develop($("preset").value, analysis),
+      ...framing(),
+      development: state.development,
+    };
+    return sync();
+  }
   apply($("preset").value, state.seed, !advanced);
 };
 for (const id of ["material", "process"])
@@ -236,6 +296,10 @@ $("advanced").onclick = () => {
 };
 $("random").onclick = () => {
   remember();
+  if (state.latent) {
+    vary(state, analysis);
+    return sync();
+  }
   state.seed = Math.random() * 10000;
   for (const [key, [min, max]] of Object.entries(ranges())) {
     state[key] = min + Math.floor(Math.random() * (max - min + 1));
@@ -249,6 +313,10 @@ $("seed").onclick = () => {
 };
 $("reset").onclick = () => {
   remember();
+  if (state.latent) {
+    state = develop(state.name, analysis);
+    return sync();
+  }
   apply(state.name, 318.75);
 };
 $("undo").onclick = () => {
@@ -258,6 +326,7 @@ $("undo").onclick = () => {
   }
 };
 function compare(on) {
+  if (on && sampling) samplingMode(false);
   original.hidden = !on;
   canvas.hidden = on;
   $("compare").textContent = on ? "Back to Edit" : "Full Image";
@@ -267,11 +336,27 @@ $("compare").onclick = () => compare(original.hidden);
 // 実際に表示された写真の幅と高さから、余白を除いて移動量を求める。
 let pan = null;
 canvas.onpointerdown = (e) => {
-  if (!source || !state.zoom || !e.isPrimary || e.button !== 0 || busy) return;
+  if (!source || !e.isPrimary || e.button !== 0 || busy) return;
   const scale = Math.min(
     canvas.clientWidth / source.width,
     canvas.clientHeight / source.height,
   );
+  if (sampling && state.latent) {
+    // タップ位置から余白を除き、拡大前の画像座標へ逆変換する。
+    const box = canvas.getBoundingClientRect();
+    const x =
+      0.5 + (e.clientX - box.left - box.width / 2) / (scale * source.width);
+    const y =
+      0.5 + (e.clientY - box.top - box.height / 2) / (scale * source.height);
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    const zoom = 1 + state.zoom * 0.11;
+    const map = (x, pan) => x / zoom + ((1 - 1 / zoom) * pan) / 100;
+    remember();
+    target(state, analysis.sample(map(x, state.panX), map(y, state.panY)));
+    sync();
+    return;
+  }
+  if (!state.zoom) return;
   const factor = 100 / (scale * state.zoom * 0.11);
   pan = {
     id: e.pointerId,
@@ -310,15 +395,20 @@ canvas.onlostpointercapture = (e) => {
   }
 };
 function install(image, url) {
+  const stats = analyse(image);
   gpu.upload(image);
   if (original.src.startsWith("blob:")) URL.revokeObjectURL(original.src);
   original.src = url;
   source = image;
+  analysis = stats;
+  history.length = 0;
+  sessions.clear();
+  if (state.latent) state = develop(state.name, analysis);
   document.body.classList.remove("empty");
   document.querySelector("aside").inert = false;
   compare(false);
   report();
-  preview();
+  sync();
 }
 for (const [button, id] of [
   ["camera", "capture"],
@@ -461,7 +551,8 @@ canvas.addEventListener("webglcontextrestored", () => {
   }
 });
 try {
-  apply(Object.keys(presets)[0]);
+  state = develop("Density");
+  sync();
   gpu = createRenderer(canvas);
   report();
 } catch (e) {

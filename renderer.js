@@ -1,3 +1,4 @@
+import { latentFrag, profiles } from "./latent.js";
 import { vert, frag } from "./shader.js";
 import { controls } from "./settings.js";
 
@@ -15,22 +16,31 @@ export function createRenderer(canvas) {
     gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
     ...gl.getParameter(gl.MAX_VIEWPORT_DIMS),
   );
-  const program = gl.createProgram();
-  for (const [type, src] of [
-    [gl.VERTEX_SHADER, vert],
-    [gl.FRAGMENT_SHADER, frag],
-  ]) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, src);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-      throw Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(program, shader);
-    gl.deleteShader(shader);
+  function link(fragment) {
+    const program = gl.createProgram();
+    for (const [type, src] of [
+      [gl.VERTEX_SHADER, vert],
+      [gl.FRAGMENT_SHADER, fragment],
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, src);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+        throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.bindAttribLocation(program, 0, "aPosition");
+    gl.bindAttribLocation(program, 1, "aTexCoord");
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+      throw Error(gl.getProgramInfoLog(program));
+    return program;
   }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-    throw Error(gl.getProgramInfoLog(program));
+  // 同じテクスチャと頂点バッファを共有し、シェーダーだけを切り替える。
+  const latent = link(latentFrag);
+  let legacy;
+  let program = latent;
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(
@@ -57,9 +67,10 @@ export function createRenderer(canvas) {
     if (gl.isContextLost() || gl.getError())
       throw Error("GPU error. Try a smaller image.");
   }
+  let dimensions;
   function upload(image) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    gl.uniform2f(loc("uImgRes"), image.width, image.height);
+    dimensions = [image.width, image.height];
     check();
   }
   function draw([w, h], state) {
@@ -70,14 +81,35 @@ export function createRenderer(canvas) {
     if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h)
       throw Error("Reduce output size.");
     gl.viewport(0, 0, w, h);
-    gl.uniform2f(loc("uRes"), w, h);
-    gl.uniform1f(loc("uSeed"), state.seed);
-    // ガラスの色収差と反射を残し、光跡だけ自動の放射状亀裂を無効化する。
-    gl.uniform1f(loc("uAutoStress"), state.name === "Long Exposure" ? 0 : 1);
-    gl.uniform1f(loc("uMat"), state.material);
-    gl.uniform1f(loc("uProc"), state.process);
-    for (const [key, [, name]] of Object.entries(controls))
-      gl.uniform1f(loc(name), state[key] / 100);
+    program = state.latent ? latent : (legacy ??= link(frag));
+    gl.useProgram(program);
+    gl.uniform2f(loc("uImgRes"), ...dimensions);
+    if (state.latent) {
+      gl.uniform3f(
+        loc("crop"),
+        state.zoom / 100,
+        state.panX / 100,
+        state.panY / 100,
+      );
+      gl.uniform4f(
+        loc("params"),
+        state.p1 / 100,
+        state.p2 / 100,
+        state.p3 / 100,
+        state.p4 / 100,
+      );
+      gl.uniform1f(loc("amount"), state.development / 100);
+      gl.uniform1i(loc("mode"), Object.keys(profiles).indexOf(state.name));
+    } else {
+      gl.uniform2f(loc("uRes"), w, h);
+      gl.uniform1f(loc("uSeed"), state.seed);
+      // ガラスの色収差と反射を残し、光跡だけ自動の放射状亀裂を無効化する。
+      gl.uniform1f(loc("uAutoStress"), state.name === "Long Exposure" ? 0 : 1);
+      gl.uniform1f(loc("uMat"), state.material);
+      gl.uniform1f(loc("uProc"), state.process);
+      for (const [key, [, name]] of Object.entries(controls))
+        gl.uniform1f(loc(name), state[key] / 100);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     check();
   }

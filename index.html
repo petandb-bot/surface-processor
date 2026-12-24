@@ -9,63 +9,68 @@
   <title>Surface Processor</title>
   <link rel="stylesheet" href="./style.css" />
   <body class="empty">
-  <header>
-    <h1><i></i>Surface Processor</h1>
-    <button id="camera">Camera</button><button id="import">Import</button
-    ><button class="primary" id="save" disabled>Save</button>
-  </header>
-  <input
-    hidden
-    type="file"
-    accept="image/*"
-    capture="environment"
-    id="capture"
-  />
-  <input hidden type="file" accept="image/*" id="file" />
-  <main>
-    <section>
-      <div class="stage"><canvas></canvas><img hidden alt="Original" /></div>
-      <footer>
-        <span id="status" role="status">Starting…</span
-        ><button id="seed">Reseed</button
-        ><button id="compare">Full Image</button>
-      </footer>
-    </section>
-    <aside inert>
-      <div class="top">
-        <div class="mode">
-          <select id="preset" aria-label="Mode"></select
-          ><button id="advanced" aria-expanded="false">Advanced</button>
+    <header>
+      <h1><i></i>Surface Processor</h1>
+      <button id="camera">Camera</button><button id="import">Import</button
+      ><button class="primary" id="save" disabled>Save</button>
+    </header>
+    <input
+      hidden
+      type="file"
+      accept="image/*"
+      capture="environment"
+      id="capture"
+    />
+    <input hidden type="file" accept="image/*" id="file" />
+    <main>
+      <section>
+        <div class="stage"><canvas></canvas><img hidden alt="Original" /></div>
+        <footer>
+          <span id="status" role="status">Starting…</span
+          ><button id="sample" aria-pressed="false">Sample</button
+          ><button id="seed">Reseed</button
+          ><button id="compare">Full Image</button>
+        </footer>
+      </section>
+      <aside inert>
+        <div class="engines" role="group" aria-label="Engine">
+          <button id="latent">LATENT</button
+          ><button id="deconstruct">DECONSTRUCT</button>
         </div>
-        <div class="pair">
-          <label>Surface<select id="material"></select></label
-          ><label>Treatment<select id="process"></select></label>
+        <div class="top">
+          <div class="mode">
+            <select id="preset" aria-label="Mode"></select
+            ><button id="advanced" aria-expanded="false">Advanced</button>
+          </div>
+          <div class="pair">
+            <label>Surface<select id="material"></select></label
+            ><label>Treatment<select id="process"></select></label>
+          </div>
+          <div class="tools">
+            <button id="random">Randomize</button><button id="undo">Undo</button
+            ><button id="reset">Reset</button>
+          </div>
         </div>
-        <div class="tools">
-          <button id="random">Randomize</button><button id="undo">Undo</button
-          ><button id="reset">Reset</button>
-        </div>
+        <nav></nav>
+        <div id="sliders"></div>
+      </aside>
+    </main>
+    <dialog>
+      <form method="dialog"><strong>Output</strong><button>Close</button></form>
+      <label>Resolution<select id="size"></select></label>
+      <label
+        >Format<select id="format">
+          <option value="png">PNG</option>
+          <option value="jpeg">JPEG · 95%</option>
+        </select></label
+      >
+      <div id="message" role="status"></div>
+      <button class="primary" id="prepare">Render image</button>
+      <div id="result" hidden>
+        <a id="download">Download</a
+        ><button class="primary" id="share">Share</button>
       </div>
-      <nav></nav>
-      <div id="sliders"></div>
-    </aside>
-  </main>
-  <dialog>
-    <form method="dialog"><strong>Output</strong><button>Close</button></form>
-    <label>Resolution<select id="size"></select></label>
-    <label
-      >Format<select id="format">
-        <option value="png">PNG</option>
-        <option value="jpeg">JPEG · 95%</option>
-      </select></label
-    >
-    <div id="message" role="status"></div>
-    <button class="primary" id="prepare">Render image</button>
-    <div id="result" hidden>
-      <a id="download">Download</a
-      ><button class="primary" id="share">Share</button>
-    </div>
-  </dialog>
-  <script type="module" src="./app.js"></script>
+    </dialog>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

@@ -1,12 +1,30 @@
 # Surface Processor
 
-A browser instrument for turning photographic fragments into fields of colour, light and broken detail. Start with one of six modes and drag the enlarged image to find a composition. No build step, external libraries, uploads or analytics.
+Two ways to explore a photograph. **LATENT** develops faint differences in the source. **DECONSTRUCT** breaks the image into shifted fragments, colour fields and missing detail. All processing stays in the browser.
 
 ## Use
 
 Open the GitHub Pages site or run `python3 -m http.server 8080` in this directory and visit http://localhost:8080. Requires WebGL. Use HTTPS for mobile sharing.
 
 - Choose **Camera** / **Import**. Camera selection and HEIC decoding depend on your browser. JPEG and PNG are recommended.
+
+Switch engines at any time. Both read from the same working photograph and share zoom and pan. Each engine retains its own settings and undo history for the current image. Drag when zoomed. **Full Image** shows the entire input.
+
+## LATENT
+
+Start in Density. **Development** at zero shows the source within the current crop. Increase it to change amplification and tonal response. At high values Density can partially reverse bright tones. Choose **Sample** and tap the preview to set a reference from the underlying image.
+
+| Mode | What emerges | Sample sets |
+| --- | --- | --- |
+| Density | A narrow band of tones, initially around the median | Target brightness |
+| Chromatic | Colour differences along a selected axis | Colour axis |
+| Residue | Fine variations between two neighbourhood scales | Sensitivity from local contrast |
+| Accumulation | Nearby tones collected along contours | Reference brightness |
+
+**Randomize** samples a point inside the current crop and varies the development controls. **Reset** restores the current mode at 1×. Sampling uses a reduced copy up to 256 pixels on the long edge. Clipped and discarded information cannot be recovered.
+
+## DECONSTRUCT
+
 - Switch between **Lost Frame** (fragments), **Long Exposure** (light trails), **Last Detail** (resolution loss), **Distant Colour** (colour fields), **Missing Lines** (dropout) and **Rusted Steel** (corrosion). Simple mode starts and resets at 1× and keeps zoom and pan when switching. Long Exposure keeps the glass optics without automatic fractures. Each mode offers Zoom, four relevant controls and Original Mix.
 - **Advanced** exposes all 17 presets, Surface, Treatment and five editing tabs. Switching views preserves the current edit. Selecting a preset in Advanced recalls its saved framing. Returning to Simple with an extra preset keeps it as Custom until you choose another mode. The nine original presets start with neutral Frame controls and zero **Image Response**. Increase it to concentrate corrosion in shadows and lift the emulsion along contours.
 - Start with **Lost Frame** for a magnified fragment, **Long Exposure** for light trails, or **Broken Transmission** for discontinuous shifts. In **Frame**, zoom up to 12× and drag the picture to recompose. Pan X and Pan Y provide fine positioning. **Full Image** shows the full input for orientation. Export captures the processed framing at the selected output dimensions.
@@ -14,7 +32,7 @@ Open the GitHub Pages site or run `python3 -m http.server 8080` in this director
 - **Randomize** keeps the framing, surface and treatment while varying the seed and the four mode-specific controls. **Reseed** changes only the seed. **Undo** restores up to 50 edits. **Reset** restores the selected preset, with the startup seed and, in Advanced, its saved framing. **Full Image** toggles comparison.
 - Choose **Save**, select dimensions and format, then **Render image**. Download or use the native share sheet where supported. Save before closing the tab. Sessions are not persisted.
 
-## Signal
+### Signal
 
 ![Six renders of the demo landscape](studies.webp)
 

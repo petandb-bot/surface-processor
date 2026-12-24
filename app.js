@@ -9,7 +9,6 @@ import {
   processes,
   controls,
 } from "./settings.js";
-import { demo } from "./demo.js";
 const $ = (id) => document.getElementById(id);
 const canvas = document.querySelector("canvas"),
   original = document.querySelector("img"),
@@ -70,11 +69,10 @@ let gpu,
   group = "Frame",
   frame,
   loading = 0,
-  busy = false,
-  isDemo = true;
+  busy = false;
 const note = (text) => ($("status").textContent = text);
 const report = () =>
-  note((isDemo ? "Demo · " : "") + source.width + " × " + source.height);
+  note(source ? source.width + " × " + source.height : "No image");
 function options(id, items) {
   $(id).replaceChildren(...items.map((item) => new Option(item, item)));
 }
@@ -311,12 +309,13 @@ canvas.onlostpointercapture = (e) => {
     preview();
   }
 };
-function install(image, url, demoMode) {
+function install(image, url) {
   gpu.upload(image);
   if (original.src.startsWith("blob:")) URL.revokeObjectURL(original.src);
   original.src = url;
   source = image;
-  isDemo = demoMode;
+  document.body.classList.remove("empty");
+  document.querySelector("aside").inert = false;
   compare(false);
   report();
   preview();
@@ -355,7 +354,7 @@ for (const [button, id] of [
         URL.revokeObjectURL(url);
         url = next.toDataURL("image/jpeg", 0.98);
       }
-      install(next, url, false);
+      install(next, url);
     } catch (e) {
       URL.revokeObjectURL(url);
       if (token === loading) {
@@ -367,7 +366,7 @@ for (const [button, id] of [
         if (source && gpu) gpu.upload(source);
       }
     } finally {
-      if (token === loading) $("save").disabled = false;
+      if (token === loading) $("save").disabled = !source;
     }
   };
 }
@@ -454,7 +453,7 @@ canvas.addEventListener("webglcontextlost", (e) => {
 canvas.addEventListener("webglcontextrestored", () => {
   try {
     gpu = createRenderer(canvas);
-    gpu.upload(source);
+    if (source) gpu.upload(source);
     report();
     preview();
   } catch (e) {
@@ -464,8 +463,7 @@ canvas.addEventListener("webglcontextrestored", () => {
 try {
   apply(Object.keys(presets)[0]);
   gpu = createRenderer(canvas);
-  const sample = demo();
-  install(sample, sample.toDataURL("image/jpeg", 0.96), true);
+  report();
 } catch (e) {
   note(e.message);
   console.error(e);

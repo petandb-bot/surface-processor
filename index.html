@@ -8,10 +8,11 @@
   <meta name="theme-color" content="#191b1c" />
   <title>Surface Processor</title>
   <link rel="stylesheet" href="./style.css" />
+  <body class="empty">
   <header>
     <h1><i></i>Surface Processor</h1>
     <button id="camera">Camera</button><button id="import">Import</button
-    ><button class="primary" id="save">Save</button>
+    ><button class="primary" id="save" disabled>Save</button>
   </header>
   <input
     hidden
@@ -30,7 +31,7 @@
         ><button id="compare">Full Image</button>
       </footer>
     </section>
-    <aside>
+    <aside inert>
       <div class="top">
         <div class="mode">
           <select id="preset" aria-label="Mode"></select
@@ -66,4 +67,5 @@
     </div>
   </dialog>
   <script type="module" src="./app.js"></script>
+  </body>
 </html>

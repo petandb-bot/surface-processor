@@ -315,3 +315,9 @@ aside:not(.advanced) .top {
 aside:not(.advanced) #sliders {
   padding-top: 14px;
 }
+
+/* 写真を読み込むまでは入力操作と状態表示だけを残す。 */
+body.empty main {grid-template-columns: 1fr; grid-template-rows: 1fr}
+.empty aside, .empty .stage, .empty footer button, .empty #save {display:none}
+.empty footer {background:transparent;margin:auto;color:#aaa}
+.empty header {flex-wrap:wrap}

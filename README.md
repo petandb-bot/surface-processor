@@ -56,7 +56,12 @@ The original [p5.js 1.9.4 version](https://github.com/petandb-bot/surface-proces
 
 Working images and exports are limited to about 13 MP, 6000 px per side and the device's GPU limits. Very large originals may still exceed browser memory during decoding. Use smaller files on memory-constrained devices. Output is opaque.
 
+- `latent.js` samples the source and implements the four development modes.
 - `shader.js` contains the original shading model and optional image-dependent masks.
 - `settings.js` maps the legacy preset arrays to uniforms.
 - `renderer.js` manages a single context and texture.
 - `app.js` handles controls, image decoding and output.
+
+## Regression check
+
+With Python, Playwright and its Chromium browser installed, run `python tests/smoke.py`. The check generates its inputs locally and covers shared framing, undo, a failed import, a resized image, PNG export and image replacement. On a phone, also test camera capture, orientation, large images and native sharing.

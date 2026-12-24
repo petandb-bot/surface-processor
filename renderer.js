@@ -56,7 +56,14 @@ export function createRenderer(canvas) {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 16, offset);
   }
-  const loc = (name) => gl.getUniformLocation(program, name);
+  // 操作中の毎フレームの再検索を避ける。コンテキスト再作成時には自動的に破棄される。
+  const locations = new Map();
+  function loc(name) {
+    if (!locations.has(program)) locations.set(program, new Map());
+    const cache = locations.get(program);
+    if (!cache.has(name)) cache.set(name, gl.getUniformLocation(program, name));
+    return cache.get(name);
+  }
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
     gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);

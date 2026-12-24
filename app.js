@@ -12,8 +12,8 @@ import {
 } from "./settings.js";
 const $ = (id) => document.getElementById(id);
 const canvas = document.querySelector("canvas"),
-  original = document.querySelector("img"),
   dialog = document.querySelector("dialog");
+let original = document.querySelector("img");
 const groups = {
   Frame: ["zoom", "slip", "drag", "flare", "grit", "panX", "panY"],
   Signal: Object.keys(cleanSignal),
@@ -70,12 +70,28 @@ const sessions = new Map();
 function framing() {
   return { zoom: state.zoom, panX: state.panX, panY: state.panY };
 }
+// 別のエンジンで構図が変わったとき、古い構図を Undo で復活させない。
+// 構図だけの履歴は取り除き、各エンジン固有の編集はそのまま残す。
+function restoreHistory(previous, crop) {
+  if (!previous) return [];
+  const keys = Object.keys(crop);
+  if (keys.every((key) => previous.state[key] === crop[key]))
+    return previous.history;
+  return previous.history
+    .filter((entry, i, list) => {
+      const next = list[i + 1] ?? previous.state;
+      return Object.keys(entry).some(
+        (key) => !keys.includes(key) && entry[key] !== next[key],
+      );
+    })
+    .map((entry) => ({ ...entry, ...crop }));
+}
 function switchEngine(latent) {
   if (Boolean(state.latent) === latent) return;
   const crop = framing();
-  sessions.set(!latent, { state, history });
+  sessions.set(Boolean(state.latent), { state, history });
   const previous = sessions.get(latent);
-  history = previous?.history ?? [];
+  history = restoreHistory(previous, crop);
   if (previous) state = { ...previous.state, ...crop };
   else if (latent) state = { ...develop("Density", analysis), ...crop };
   else return apply("Lost Frame", 318.75, true);
@@ -396,9 +412,24 @@ canvas.onlostpointercapture = (e) => {
 };
 function install(image, url) {
   const stats = analyse(image);
-  gpu.upload(image);
-  if (original.src.startsWith("blob:")) URL.revokeObjectURL(original.src);
-  original.src = url;
+  try {
+    gpu.upload(image);
+  } catch (error) {
+    if (source) gpu.upload(source);
+    throw error;
+  }
+  if (original.src?.startsWith("blob:")) URL.revokeObjectURL(original.src);
+  // 縮小済みキャンバスをそのまま比較表示に使い、巨大なJPEG文字列の生成を避ける。
+  const view = image instanceof HTMLCanvasElement ? image : new Image();
+  view.hidden = true;
+  if (view instanceof HTMLImageElement) {
+    view.alt = "Original";
+    view.src = url;
+  } else {
+    view.setAttribute("aria-label", "Original");
+  }
+  original.replaceWith(view);
+  original = view;
   source = image;
   analysis = stats;
   history.length = 0;
@@ -419,6 +450,8 @@ for (const [button, id] of [
     const file = $(id).files[0];
     $(id).value = "";
     if (!file) return;
+    if (!gpu) return note("Graphics unavailable. Reload the page.");
+    if (sampling) samplingMode(false);
     const token = ++loading;
     let url = URL.createObjectURL(file);
     note("Loading…");
@@ -431,6 +464,7 @@ for (const [button, id] of [
         URL.revokeObjectURL(url);
         return;
       }
+      if (!gpu) throw Error("Graphics interrupted. Try again.");
       const w = image.naturalWidth,
         h = image.naturalHeight;
       const [x, y] = fit(w, h, gpu.limit, 13000000);
@@ -440,9 +474,7 @@ for (const [button, id] of [
         next.width = x;
         next.height = y;
         next.getContext("2d").drawImage(image, 0, 0, x, y);
-        // 比較用の原画も縮小し、巨大なデコード画像を保持しない。
         URL.revokeObjectURL(url);
-        url = next.toDataURL("image/jpeg", 0.98);
       }
       install(next, url);
     } catch (e) {
@@ -453,10 +485,9 @@ for (const [button, id] of [
             ? "Cannot read image. Try JPEG or PNG."
             : e.message,
         );
-        if (source && gpu) gpu.upload(source);
       }
     } finally {
-      if (token === loading) $("save").disabled = !source;
+      if (token === loading) $("save").disabled = !source || !gpu;
     }
   };
 }
@@ -503,10 +534,13 @@ $("prepare").onclick = async () => {
   try {
     await new Promise((r) => setTimeout(r, 40));
     const ext = $("format").value;
-    gpu.draw(sizes[$("size").selectedIndex], state);
+    const renderer = gpu;
+    if (!renderer) throw Error("Graphics unavailable. Try again.");
+    renderer.draw(sizes[$("size").selectedIndex], state);
     const blob = await new Promise((r) =>
       canvas.toBlob(r, "image/" + ext, 0.95),
     );
+    if (gpu !== renderer) throw Error("Graphics interrupted. Render again.");
     if (!blob) throw Error("Encoding failed. Try a smaller size.");
     output = new File([blob], "surface-" + Date.now() + "." + ext, {
       type: blob.type,
@@ -538,12 +572,16 @@ $("share").onclick = async () => {
 canvas.addEventListener("webglcontextlost", (e) => {
   e.preventDefault();
   gpu = null;
+  loading++;
+  cancelAnimationFrame(frame);
+  $("save").disabled = true;
   note("Graphics interrupted. Waiting for recovery…");
 });
 canvas.addEventListener("webglcontextrestored", () => {
   try {
     gpu = createRenderer(canvas);
     if (source) gpu.upload(source);
+    $("save").disabled = !source;
     report();
     preview();
   } catch (e) {
